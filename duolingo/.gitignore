@@ -42,3 +42,9 @@ yarn-error.log*
 next-env.d.ts
 
 AGENTS.md
+
+# Python virtual environments
+venv/
+.venv/
+backend/venv/
+backend/.venv/
