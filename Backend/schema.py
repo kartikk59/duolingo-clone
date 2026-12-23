@@ -74,29 +74,10 @@ CREATE TABLE IF NOT EXISTS completions (
 """
 
 
+
 def create_tables(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA_SQL)
 
-
-def migrate_user_columns(conn: sqlite3.Connection) -> None:
-    columns = {
-        row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()
-    }
-    additions = {
-        "email": "TEXT",
-        "password_hash": "TEXT",
-        "is_demo": "INTEGER NOT NULL DEFAULT 0",
-        "super": "INTEGER NOT NULL DEFAULT 0",
-    }
-
-    with conn:
-        for column, definition in additions.items():
-            if column not in columns:
-                conn.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
-
-        conn.execute(
-            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)"
-        )
 
 
 def insert_exercise(
@@ -124,68 +105,98 @@ def insert_exercise(
     )
 
 
-def seed_content(conn: sqlite3.Connection) -> None:
-    count = conn.execute("SELECT COUNT(*) AS c FROM units").fetchone()["c"]
-    if count:
-        return
+# def seed_content(conn: sqlite3.Connection) -> None:
+#     count = conn.execute("SELECT COUNT(*) AS c FROM units").fetchone()["c"]
+#     if count:
+#         return
 
+#     with conn:
+#         for unit_position, unit in enumerate(UNITS):
+#             cursor = conn.execute(
+#                 "INSERT INTO units (title, section, unit_number, color, position) VALUES (?, ?, ?, ?, ?)",
+#                 (
+#                     unit["title"],
+#                     unit["section"],
+#                     unit["unit_number"],
+#                     unit["color"],
+#                     unit_position,
+#                 ),
+#             )
+#             unit_id = cursor.lastrowid
+
+#             for lesson_position, lesson in enumerate(unit["lessons"]):
+#                 cursor = conn.execute(
+#                     "INSERT INTO lessons (unit_id, title, icon, xp_reward, position) VALUES (?, ?, ?, ?, ?)",
+#                     (unit_id, lesson["title"], lesson["icon"], 10, lesson_position),
+#                 )
+#                 lesson_id = cursor.lastrowid
+
+#                 for exercise_position, exercise in enumerate(lesson["exercises"]):
+#                     insert_exercise(conn, lesson_id, exercise_position, exercise)
+
+
+def seed_content(conn: sqlite3.Connection) -> None:
     with conn:
         for unit_position, unit in enumerate(UNITS):
+
+            existing_unit = conn.execute(
+                """
+                SELECT id FROM units
+                WHERE section = ? AND unit_number = ?
+                """,
+                (unit["section"], unit["unit_number"])
+            ).fetchone()
+
+            # Skip units already present in database
+            if existing_unit:
+                continue
+
+            # Insert new unit
             cursor = conn.execute(
-                "INSERT INTO units (title, section, unit_number, color, position) VALUES (?, ?, ?, ?, ?)",
+                """
+                INSERT INTO units
+                (title, section, unit_number, color, position)
+                VALUES (?, ?, ?, ?, ?)
+                """,
                 (
                     unit["title"],
                     unit["section"],
                     unit["unit_number"],
                     unit["color"],
-                    unit_position,
-                ),
+                    unit_position
+                )
             )
+
             unit_id = cursor.lastrowid
 
+            # Insert lessons of the new unit
             for lesson_position, lesson in enumerate(unit["lessons"]):
+
                 cursor = conn.execute(
-                    "INSERT INTO lessons (unit_id, title, icon, xp_reward, position) VALUES (?, ?, ?, ?, ?)",
-                    (unit_id, lesson["title"], lesson["icon"], 10, lesson_position),
+                    """
+                    INSERT INTO lessons
+                    (unit_id, title, icon, xp_reward, position)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        unit_id,
+                        lesson["title"],
+                        lesson["icon"],
+                        10,
+                        lesson_position
+                    )
                 )
+
                 lesson_id = cursor.lastrowid
 
-                for exercise_position, exercise in enumerate(lesson["exercises"]):
-                    insert_exercise(conn, lesson_id, exercise_position, exercise)
+                # Insert exercises of the new lesson
+                for exercise_position, exercise in enumerate(
+                    lesson["exercises"]
+                ):
+                    insert_exercise(
+                        conn,
+                        lesson_id,
+                        exercise_position,
+                        exercise
+                    )
 
-
-def ensure_first_lesson_variety(conn: sqlite3.Connection) -> None:
-    """Keep lesson 1 as a showcase of every exercise type.
-
-    Existing databases are upgraded in place so accounts and completions are
-    preserved when new exercise types are added to the seed.
-    """
-    required = {"choice", "translate", "fill", "wordbank", "match"}
-
-    first_lesson = conn.execute(
-        """
-        SELECT lessons.id AS id
-        FROM lessons JOIN units ON units.id = lessons.unit_id
-        ORDER BY units.position, lessons.position
-        LIMIT 1
-        """
-    ).fetchone()
-    if first_lesson is None:
-        return
-
-    lesson_id = first_lesson["id"]
-    types = {
-        row["type"]
-        for row in conn.execute(
-            "SELECT DISTINCT type FROM exercises WHERE lesson_id = ?",
-            (lesson_id,),
-        ).fetchall()
-    }
-    if required <= types:
-        return
-
-    exercises = UNITS[0]["lessons"][0]["exercises"]
-    with conn:
-        conn.execute("DELETE FROM exercises WHERE lesson_id = ?", (lesson_id,))
-        for exercise_position, exercise in enumerate(exercises):
-            insert_exercise(conn, lesson_id, exercise_position, exercise)

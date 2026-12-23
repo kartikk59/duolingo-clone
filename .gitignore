@@ -1,0 +1,23 @@
+# Python
+Backend/venv/
+__pycache__/
+*.pyc
+Backend/duolingo.db
+
+# Next.js
+duolingo/node_modules/
+duolingo/.next/
+duolingo/out/
+duolingo/next-env.d.ts
+duolingo/tsconfig.tsbuildinfo
+
+# Env
+.env
+.env.local
+.env*.local
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

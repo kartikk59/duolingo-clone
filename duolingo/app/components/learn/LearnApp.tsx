@@ -51,7 +51,10 @@ export function LearnApp() {
   }, []);
 
   async function handleReset() {
- 
+    if (!window.confirm("Reset XP, hearts, streak and lesson progress?")) {
+      return;
+    }
+
     try {
       const [nextState, nextCourse] = await Promise.all([
         apiPost<StatePayload>("/api/reset"),
@@ -86,7 +89,7 @@ export function LearnApp() {
         ) : null}
 
         <div className="mx-auto flex w-full max-w-6xl items-start gap-8 px-4 pb-16 pt-2 sm:px-6 lg:px-8">
-          <main className="mx-auto min-w-0 w-full max-w-[600px] overflow-x-clip lg:mx-0">
+          <main className="mx-auto min-w-0 w-full max-w-[600px] lg:mx-0">
             {loading ? (
               <LoadingScreen />
             ) : (

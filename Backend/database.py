@@ -9,13 +9,18 @@ Schema/seeding lives in ``schema.py`` and API payload shaping in
 
 from __future__ import annotations
 
+import os
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import schema
 
-DB_PATH = Path(__file__).parent / "duolingo.db"
+# Hosted platforms (Render/Railway/Fly) have an ephemeral filesystem, so point
+# DUOLINGO_DB at a mounted disk to keep accounts and progress across restarts.
+DB_PATH = Path(
+    os.environ.get("DUOLINGO_DB") or Path(__file__).parent / "duolingo.db"
+)
 
 HEART_REGEN_HOURS = 4
 MAX_HEARTS = 5
@@ -39,6 +44,7 @@ def today() -> str:
 
 
 def connect() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -53,7 +59,7 @@ def init_db() -> None:
 
         schema.migrate_user_columns(conn)
         schema.seed_content(conn)
-        schema.ensure_first_lesson_variety(conn)
+       
         ensure_guest(conn)
         seed_demo_learners(conn)
     finally:
